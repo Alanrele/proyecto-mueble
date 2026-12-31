@@ -6,7 +6,7 @@ const abrir = async (p, w, h) => {
   const f = document.createElement('iframe');
   f.width = w;
   f.height = h;
-  f.src = `index.html?${q.get("v")}#${encodeURIComponent(p)}`;
+  f.src = `${q.get("b") ?? ""}index.html?${q.get("v")}#${encodeURIComponent(p)}`;
   document.body.append(f);
   await new Promise((r) => f.addEventListener('load', r));
   for (let i = 0; i < 40 && !f.contentDocument.querySelector('main'); i++) await esperar(100);
@@ -54,7 +54,7 @@ const medir = (f) => {
 };
 const TAMANOS = [['celular chico', 360, 640], ['celular', 390, 844], ['celular echado', 844, 390], ['celular chico echado', 667, 375], ['tablet parada', 768, 1024], ['tablet parada', 820, 1180], ['tablet echada', 1024, 768], ['tablet echada', 1180, 820], ['tablet grande', 1024, 1366], ['laptop', 1280, 720], ['PC', 1440, 900], ['PC grande', 1920, 1080], ['PC muy grande', 2560, 1440]];
 const PANTALLAS = [['inicio'], ['inicio', 'Más'], ['fabricar'], ['fabricar', 'Crear pedido'], ['fabricar', 'Cambiar mis costos'], ['pedidos'], ['pedidos', 'Ver pedido 1'], ['pedidos', 'Ver pedido 1', 'Editar datos'], ['pedidos', 'Ver pedido 1', 'Eliminar pedido'], ['produccion'], ['produccion', 'Trabajos y pagos'], ['produccion', 'Trabajos y pagos', 'Agregar trabajo'], ['produccion', 'Cambiar encargado de Estructura'], ['almacen'], ['almacen', 'Agregar material'], ['almacen', 'Mover stock'], ['almacen', 'Tipos de material'], ['muebles'], ['muebles', 'Agregar mueble'], ['muebles', 'Editar Sofá de 3', 'Agregar material'], ['muebles', 'Escanear mueble', 'Probar con un escaneo inventado'], ['modelos'], ['modelos', 'Editar París'], ['historial'], ['historial', 'Deshacer'], ['ajustes'], ['ajustes', 'Ver la guía'], ['presentacion']];
-await esperar(1500);
+await esperar(7000);
 if (q.get('medir')) {
   const lista = document.createElement('pre');
   document.body.append(lista);
