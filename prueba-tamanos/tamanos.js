@@ -1,10 +1,76 @@
-// Abre varias pantallas de la app, cada una del tamaño de un equipo: ?w=390&h=844&p=inicio,pedidos
+// Revisión de tamaños. Ver: ?w=390&h=844&p=inicio,pedidos&toca=Ver pedido 1|Editar datos&baja=600
+// Medir todo: ?medir=1
 const q = new URLSearchParams(location.search);
-for (const p of (q.get('p') || 'inicio').split(',')) {
+const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
+const abrir = async (p, w, h) => {
   const f = document.createElement('iframe');
-  f.width = Number(q.get('w')) || 390;
-  f.height = Number(q.get('h')) || 844;
-  f.title = p;
+  f.width = w;
+  f.height = h;
   f.src = `index.html#${encodeURIComponent(p)}`;
   document.body.append(f);
+  await new Promise((r) => f.addEventListener('load', r));
+  for (let i = 0; i < 40 && !f.contentDocument.querySelector('main'); i++) await esperar(100);
+  await esperar(500);
+  f.contentDocument.querySelector('[data-close-button]')?.click();
+  await esperar(400);
+  return f;
+};
+const nombre = (e) => (e.getAttribute('aria-label') || e.textContent || '').trim().replace(/\s+/g, ' ');
+const tocar = async (doc, texto) => {
+  const todos = [...doc.querySelectorAll('button,a,[role=radio],summary')];
+  const e = todos.find((x) => nombre(x) === texto) ?? todos.find((x) => nombre(x).includes(texto));
+  if (!e) return `NO ENCONTRÉ «${texto}»`;
+  e.click();
+  await esperar(700);
+};
+const medir = (f) => {
+  const doc = f.contentDocument, v = f.contentWindow, mal = new Set();
+  if (doc.documentElement.scrollWidth > v.innerWidth) mal.add(`la página se corre de lado (${doc.documentElement.scrollWidth} > ${v.innerWidth})`);
+  const lienzo = document.createElement('canvas').getContext('2d');
+  const zona = doc.querySelector('[role=dialog],[role=alertdialog]') ?? doc.body;
+  for (const e of zona.querySelectorAll('*')) {
+    if (e.closest('svg') && e.tagName !== 'svg') continue;
+    const r = e.getBoundingClientRect(), c = v.getComputedStyle(e);
+    if (!r.width || !r.height || c.visibility === 'hidden' || (r.width <= 1 && r.height <= 1)) continue;
+    const quien = `<${e.tagName.toLowerCase()}> «${nombre(e).slice(0, 40)}»`;
+    if (e.closest('.sr-only')) continue;
+    if (r.right > v.innerWidth + 1 || r.left < -1) mal.add(`fuera de la pantalla: ${quien} ${Math.round(r.left)}–${Math.round(r.right)}`);
+    if (e.matches('button,select,input:not([type=hidden]),a') && c.display !== 'inline' && Math.min(r.width, r.height) < 43 && !e.disabled) mal.add(`difícil de tocar: ${quien} ${Math.round(r.width)}×${Math.round(r.height)}`);
+    const propio = [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.data).join(' ').trim();
+    if (!propio) continue;
+    if (parseFloat(c.fontSize) < 12) mal.add(`letra chica: ${quien} ${c.fontSize}`);
+    if (e.scrollWidth > e.clientWidth + 1 && c.display !== 'inline') mal.add(`texto cortado: ${quien}`);
+    lienzo.font = `${c.fontWeight} ${c.fontSize} ${c.fontFamily}`;
+    const bloque = c.display === 'inline' ? e.parentElement : e;
+    const larga = propio.split(/\s+/).sort((a, b) => b.length - a.length)[0];
+    const ancho = bloque.clientWidth - parseFloat(v.getComputedStyle(bloque).paddingLeft) - parseFloat(v.getComputedStyle(bloque).paddingRight);
+    if (lienzo.measureText(larga).width > ancho + 2 && ancho > 0) mal.add(`palabra partida: ${quien} (${larga})`);
+  }
+  return [...mal];
+};
+const TAMANOS = [['celular chico', 360, 640], ['celular', 390, 844], ['celular echado', 844, 390], ['celular chico echado', 667, 375], ['tablet parada', 768, 1024], ['tablet parada', 820, 1180], ['tablet echada', 1024, 768], ['tablet echada', 1180, 820], ['tablet grande', 1024, 1366], ['laptop', 1280, 720], ['PC', 1440, 900], ['PC grande', 1920, 1080], ['PC muy grande', 2560, 1440]];
+const PANTALLAS = [['inicio'], ['inicio', 'Más'], ['fabricar'], ['fabricar', 'Crear pedido'], ['fabricar', 'Cambiar mis costos'], ['pedidos'], ['pedidos', 'Ver pedido 1'], ['pedidos', 'Ver pedido 1', 'Editar datos'], ['pedidos', 'Ver pedido 1', 'Eliminar pedido'], ['produccion'], ['produccion', 'Trabajos y pagos'], ['produccion', 'Trabajos y pagos', 'Agregar trabajo'], ['produccion', 'Cambiar encargado de Estructura'], ['almacen'], ['almacen', 'Agregar material'], ['almacen', 'Mover stock'], ['almacen', 'Tipos de material'], ['muebles'], ['muebles', 'Agregar mueble'], ['muebles', 'Editar Sofá de 3', 'Agregar material'], ['muebles', 'Escanear mueble', 'Probar con un escaneo inventado'], ['modelos'], ['modelos', 'Editar París'], ['historial'], ['historial', 'Deshacer'], ['ajustes'], ['ajustes', 'Ver la guía'], ['presentacion']];
+await esperar(1500);
+if (q.get('medir')) {
+  const lista = document.createElement('pre');
+  document.body.append(lista);
+  const desde = Number(q.get('desde') ?? 0), hasta = Number(q.get('hasta') ?? 99);
+  for (const [equipo, w, h] of TAMANOS.slice(desde, hasta)) {
+    for (const [p, ...toques] of PANTALLAS) {
+      const f = await abrir(p, w, h);
+      const notas = [];
+      for (const t of toques) { const n = await tocar(f.contentDocument, t); if (n) notas.push(n); }
+      const mal = [...notas, ...medir(f)];
+      if (mal.length) lista.append(`${equipo} ${w}×${h} · ${[p, ...toques].join(' › ')}\n${mal.slice(0, 8).map((m) => `   ${m}\n`).join('')}`);
+      f.remove();
+    }
+  }
+  lista.append('TERMINÓ');
+} else {
+  for (const p of (q.get('p') || 'inicio').split(',')) {
+    const f = await abrir(p, Number(q.get('w')) || 390, Number(q.get('h')) || 844);
+    for (const t of (q.get('toca') ?? '').split('|').filter(Boolean)) await tocar(f.contentDocument, t);
+    const baja = Number(q.get('baja') ?? 0);
+    if (baja) { f.contentWindow.scrollTo(0, baja); f.contentDocument.querySelector('[role=dialog] .overflow-y-auto')?.scrollTo(0, baja); }
+  }
 }
