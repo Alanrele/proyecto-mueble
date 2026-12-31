@@ -6,7 +6,7 @@ const abrir = async (p, w, h) => {
   const f = document.createElement('iframe');
   f.width = w;
   f.height = h;
-  f.src = `index.html#${encodeURIComponent(p)}`;
+  f.src = `index.html?${q.get("v")}#${encodeURIComponent(p)}`;
   document.body.append(f);
   await new Promise((r) => f.addEventListener('load', r));
   for (let i = 0; i < 40 && !f.contentDocument.querySelector('main'); i++) await esperar(100);
