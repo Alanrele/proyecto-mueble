@@ -26,25 +26,29 @@ const tocar = async (doc, texto) => {
 const medir = (f) => {
   const doc = f.contentDocument, v = f.contentWindow, mal = new Set();
   if (doc.documentElement.scrollWidth > v.innerWidth) mal.add(`la página se corre de lado (${doc.documentElement.scrollWidth} > ${v.innerWidth})`);
-  const lienzo = document.createElement('canvas').getContext('2d');
   const zona = doc.querySelector('[role=dialog],[role=alertdialog]') ?? doc.body;
   for (const e of zona.querySelectorAll('*')) {
     if (e.closest('svg') && e.tagName !== 'svg') continue;
     const r = e.getBoundingClientRect(), c = v.getComputedStyle(e);
     if (!r.width || !r.height || c.visibility === 'hidden' || (r.width <= 1 && r.height <= 1)) continue;
     const quien = `<${e.tagName.toLowerCase()}> «${nombre(e).slice(0, 40)}»`;
-    if (e.closest('.sr-only')) continue;
+    if (e.closest('.sr-only') || (e.tagName === 'INPUT' && e.getAttribute('aria-hidden') === 'true')) continue;
     if (r.right > v.innerWidth + 1 || r.left < -1) mal.add(`fuera de la pantalla: ${quien} ${Math.round(r.left)}–${Math.round(r.right)}`);
     if (e.matches('button,select,input:not([type=hidden]),a') && c.display !== 'inline' && Math.min(r.width, r.height) < 43 && !e.disabled) mal.add(`difícil de tocar: ${quien} ${Math.round(r.width)}×${Math.round(r.height)}`);
     const propio = [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.data).join(' ').trim();
     if (!propio) continue;
     if (parseFloat(c.fontSize) < 12) mal.add(`letra chica: ${quien} ${c.fontSize}`);
     if (e.scrollWidth > e.clientWidth + 1 && c.display !== 'inline') mal.add(`texto cortado: ${quien}`);
-    lienzo.font = `${c.fontWeight} ${c.fontSize} ${c.fontFamily}`;
-    const bloque = c.display === 'inline' ? e.parentElement : e;
-    const larga = propio.split(/\s+/).sort((a, b) => b.length - a.length)[0];
-    const ancho = bloque.clientWidth - parseFloat(v.getComputedStyle(bloque).paddingLeft) - parseFloat(v.getComputedStyle(bloque).paddingRight);
-    if (lienzo.measureText(larga).width > ancho + 2 && ancho > 0) mal.add(`palabra partida: ${quien} (${larga})`);
+    for (const n of e.childNodes) {
+      if (n.nodeType !== 3) continue;
+      const larga = n.data.split(/\s+/).sort((x, y) => y.length - x.length)[0];
+      if (!larga || larga.length < 2) continue;
+      const i = n.data.indexOf(larga), rango = doc.createRange();
+      rango.setStart(n, i);
+      rango.setEnd(n, i + larga.length);
+      const altos = new Set([...rango.getClientRects()].map((x) => Math.round(x.top)));
+      if (altos.size > 1 && !/[-/,]/.test(larga)) mal.add(`palabra partida: ${quien} (${larga})`);
+    }
   }
   return [...mal];
 };
@@ -55,16 +59,18 @@ if (q.get('medir')) {
   const lista = document.createElement('pre');
   document.body.append(lista);
   const desde = Number(q.get('desde') ?? 0), hasta = Number(q.get('hasta') ?? 99);
-  for (const [equipo, w, h] of TAMANOS.slice(desde, hasta)) {
+  await Promise.all(TAMANOS.slice(desde, hasta).map(async ([equipo, w, h]) => {
+    let texto = '';
     for (const [p, ...toques] of PANTALLAS) {
       const f = await abrir(p, w, h);
       const notas = [];
       for (const t of toques) { const n = await tocar(f.contentDocument, t); if (n) notas.push(n); }
       const mal = [...notas, ...medir(f)];
-      if (mal.length) lista.append(`${equipo} ${w}×${h} · ${[p, ...toques].join(' › ')}\n${mal.slice(0, 8).map((m) => `   ${m}\n`).join('')}`);
+      if (mal.length) texto += ` [${[p, ...toques].join(' › ')}] ${mal.slice(0, 8).join(' ; ')}\n`;
       f.remove();
     }
-  }
+    lista.append(`${equipo} ${w}×${h}: ${PANTALLAS.length} pantallas\n${texto || ' todo bien\n'}`);
+  }));
   lista.append('TERMINÓ');
 } else {
   for (const p of (q.get('p') || 'inicio').split(',')) {
